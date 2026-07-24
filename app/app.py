@@ -1,27 +1,11 @@
+import os
+import joblib
+import numpy as np
 import pandas as pd
-import seaborn as sns
-import matplotlib.pyplot as plt
-from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import StandardScaler
-from sklearn.ensemble import RandomForestClassifier
+from flask import Flask, render_template, request, jsonify
 
-# Initialize the Random Forest Classifier model with 100 estimators and a random state for reproducibility
-model = RandomForestClassifier(
-    n_estimators=100, 
-    random_state=42
-)
-
-# Load the dataset
-df = pd.read_csv("../data/Student_performance_data _.csv")
-
-# Helps in data cleaning and understanding the data better
-# print(df.head(3))
-# print(df.shape)
-# print(df.isnull())
-# print(df.isnull().sum())
-# print(df.isnull().sum().sum())
-
-features = [
+# Column order/names must match exactly what train.py used
+FEATURE_NAMES = [
     "Age",
     "Gender",
     "Ethnicity",
@@ -34,44 +18,90 @@ features = [
     "Sports",
     "Music",
     "Volunteering",
-    "GPA"
+    "GPA",
 ]
 
-# Define the features (X) and target variable (y)
-X = df[features]
-y = df['GradeClass']
+# Initialize Flask App
+app = Flask(__name__)
 
-# Split the data into training and test sets
-X_train, X_test, y_train, y_test = train_test_split(
-    X, 
-    y,
-    test_size=0.2, 
-    random_state=42
-)
+# Load Trained Model & Scaler
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+model = joblib.load(os.path.join(BASE_DIR, "model.pkl"))
+scaler = joblib.load(os.path.join(BASE_DIR, "scaler.pkl"))
 
-# Standardize the features
-scaler = StandardScaler()
+# Home Page
+@app.route("/")
+def home():
+    return render_template("index.html")
 
-# Fit the scaler on the training data and transform both training and test data into standardized form
-X_train = scaler.fit_transform(X_train)
-# Transform the test data using the same scaler fitted on the training data
-X_test = scaler.transform(X_test)
+# About Page
+@app.route("/about")
+def about():
+    return render_template("about.html")
 
-# Train the model on the training data
-model.fit(
-    X_train, 
-    y_train
-)
+# Working Page
+@app.route("/working")
+def working():
+    return render_template("working.html")
 
-y_pred = model.predict(X_test)
+# Contact Page
+@app.route("/contact")
+def contact():
+    return render_template("contact.html")
 
-# this is the predicted values of the test set
-print(y_pred[:10])  # Print the first 10 predicted values
+# Prediction
+@app.route("/predict", methods=["POST"])
+def predict():
+    try:
+        # Get data from HTML form
+        age = float(request.form["age"])
+        gender = int(request.form["gender"])
+        ethnicity = int(request.form["ethnicity"])
+        parental_education = int(request.form["parental_education"])
+        study_time = float(request.form["study_time"])
+        absences = float(request.form["absences"])
+        tutoring = int(request.form["tutoring"])
+        parental_support = int(request.form["parental_support"])
+        extracurricular = int(request.form["extracurricular"])
+        sports = int(request.form["sports"])
+        music = int(request.form["music"])
+        volunteering = int(request.form["volunteering"])
+        gpa = float(request.form["gpa"])
 
-#these are the shapes of the dataframes
-# print("X_test shape:", X_test.shape)
-# print("y_test shape:", y_test.shape)
-# print("X_train shape:", X_train.shape)
-# print("y_train shape:", y_train.shape)
-# print("df shape:", df.shape)
+        # Create feature row
+        student = pd.DataFrame([[
+            age, gender, ethnicity, parental_education, study_time,
+            absences, tutoring, parental_support, extracurricular,
+            sports, music, volunteering, gpa
+        ]], columns=FEATURE_NAMES)
 
+        # Scale input
+        student_scaled = scaler.transform(student)
+
+        # Predict
+        prediction = model.predict(student_scaled)
+        predicted_class = int(prediction[0])
+
+        # Grade mapping
+        grade_map = {
+            0: "A (Excellent)",
+            1: "B (Good)",
+            2: "C (Average)",
+            3: "D (Below Average)",
+            4: "F (Fail)"
+        }
+        
+        result = grade_map.get(predicted_class, "Unknown")
+        
+        return render_template(
+            "index.html",
+            prediction=result,
+            prediction_class=predicted_class
+        )
+
+    except Exception as e:
+        print(f"Error: {e}")
+        return render_template("index.html", error=str(e))
+
+if __name__ == "__main__":
+    app.run(debug=True, host="0.0.0.0", port=5000)
