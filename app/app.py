@@ -1,107 +1,91 @@
-import os
 import joblib
 import numpy as np
-import pandas as pd
-from flask import Flask, render_template, request, jsonify
 
-# Column order/names must match exactly what train.py used
-FEATURE_NAMES = [
-    "Age",
-    "Gender",
-    "Ethnicity",
-    "ParentalEducation",
-    "StudyTimeWeekly",
-    "Absences",
-    "Tutoring",
-    "ParentalSupport",
-    "Extracurricular",
-    "Sports",
-    "Music",
-    "Volunteering",
-    "GPA",
-]
+from flask import Flask, render_template, request
 
-# Initialize Flask App
+# ============================
+# Initialize Flask Application
+# ============================
+
 app = Flask(__name__)
 
-# Load Trained Model & Scaler
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-model = joblib.load(os.path.join(BASE_DIR, "model.pkl"))
-scaler = joblib.load(os.path.join(BASE_DIR, "scaler.pkl"))
+# ============================
+# Load the Trained Model
+# ============================
 
-# Home Page
+# Load the trained Random Forest model.
+model = joblib.load("model.pkl")
+
+# Load the fitted StandardScaler.
+scaler = joblib.load("scaler.pkl")
+
+# ============================
+# Home Route
+# ============================
+
+# Display the home page.
 @app.route("/")
 def home():
     return render_template("index.html")
 
-# About Page
-@app.route("/about")
-def about():
-    return render_template("about.html")
 
-# Working Page
-@app.route("/working")
-def working():
-    return render_template("working.html")
+# ============================
+# Prediction Route
+# ============================
 
-# Contact Page
-@app.route("/contact")
-def contact():
-    return render_template("contact.html")
-
-# Prediction
 @app.route("/predict", methods=["POST"])
 def predict():
-    try:
-        # Get data from HTML form
-        age = float(request.form["age"])
-        gender = int(request.form["gender"])
-        ethnicity = int(request.form["ethnicity"])
-        parental_education = int(request.form["parental_education"])
-        study_time = float(request.form["study_time"])
-        absences = float(request.form["absences"])
-        tutoring = int(request.form["tutoring"])
-        parental_support = int(request.form["parental_support"])
-        extracurricular = int(request.form["extracurricular"])
-        sports = int(request.form["sports"])
-        music = int(request.form["music"])
-        volunteering = int(request.form["volunteering"])
-        gpa = float(request.form["gpa"])
 
-        # Create feature row
-        student = pd.DataFrame([[
-            age, gender, ethnicity, parental_education, study_time,
-            absences, tutoring, parental_support, extracurricular,
-            sports, music, volunteering, gpa
-        ]], columns=FEATURE_NAMES)
+    # Get user input from the HTML form.
+    age = float(request.form["age"])
+    gender = int(request.form["gender"])
+    ethnicity = int(request.form["ethnicity"])
+    parental_education = int(request.form["parental_education"])
+    study_time = float(request.form["study_time"])
+    absences = float(request.form["absences"])
+    tutoring = int(request.form["tutoring"])
+    parental_support = int(request.form["parental_support"])
+    extracurricular = int(request.form["extracurricular"])
+    sports = int(request.form["sports"])
+    music = int(request.form["music"])
+    volunteering = int(request.form["volunteering"])
+    gpa = float(request.form["gpa"])
 
-        # Scale input
-        student_scaled = scaler.transform(student)
+    # Create a feature array in the same order used during training.
+    student = np.array([[
+        age,
+        gender,
+        ethnicity,
+        parental_education,
+        study_time,
+        absences,
+        tutoring,
+        parental_support,
+        extracurricular,
+        sports,
+        music,
+        volunteering,
+        gpa
+    ]])
 
-        # Predict
-        prediction = model.predict(student_scaled)
-        predicted_class = int(prediction[0])
+    # Scale the user input using the saved scaler.
+    student = scaler.transform(student)
 
-        # Grade mapping
-        grade_map = {
-            0: "A (Excellent)",
-            1: "B (Good)",
-            2: "C (Average)",
-            3: "D (Below Average)",
-            4: "F (Fail)"
-        }
-        
-        result = grade_map.get(predicted_class, "Unknown")
-        
-        return render_template(
-            "index.html",
-            prediction=result,
-            prediction_class=predicted_class
-        )
+    # Predict the student's grade class.
+    prediction = model.predict(student)
 
-    except Exception as e:
-        print(f"Error: {e}")
-        return render_template("index.html", error=str(e))
+    # Display the prediction on the web page.
+    return render_template(
+        "index.html",
+        prediction=int(prediction[0])
+    )
+
+
+# ============================
+# Run the Flask Application
+# ============================
 
 if __name__ == "__main__":
-    app.run(debug=True, host="0.0.0.0", port=5000)
+    app.run(
+        debug=True
+    )
